@@ -1,0 +1,50 @@
+services:
+  wacrm:
+    build:
+      context: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      SUPABASE_INTERNAL_URL: http://host.docker.internal:15421
+      WATCHPACK_POLLING: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Run the source checked out in VS Code, so every saved change is
+      # picked up by Next.js without rebuilding the image.
+      - .:/app
+      - wacrm_node_modules:/app/node_modules
+      - wacrm_next:/app/.next
+    restart: unless-stopped
+
+  webhook-relay:
+    image: node:22-alpine
+    profiles: ["webhooks"]
+    command: ["node", "/relay.mjs"]
+    user: node
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./webhook-relay.mjs:/relay.mjs:ro
+    depends_on:
+      - wacrm
+    restart: unless-stopped
+
+  webhook-tunnel:
+    image: cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    profiles: ["webhooks"]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://webhook-relay:8787"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - webhook-relay
+    restart: unless-stopped
+
+volumes:
+  wacrm_node_modules:
+  wacrm_next:

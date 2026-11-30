@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Settings, MessageSquare, Tag, User } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -26,6 +27,13 @@ export default function SettingsPage() {
   // into `useState` + a sync effect, which tripped React 19's
   // set-state-in-effect rule and was also redundant.
   const queryTab = searchParams.get('tab');
+  useEffect(() => {
+    if (queryTab === 'team') router.replace('/team');
+  }, [queryTab, router]);
+
+  if (queryTab === 'team') {
+    return <div className="flex min-h-48 items-center justify-center text-sm text-muted-foreground">Opening Team Management…</div>;
+  }
   const tab: TabValue = isTabValue(queryTab) ? queryTab : 'profile';
 
   const onChange = (next: TabValue) => {

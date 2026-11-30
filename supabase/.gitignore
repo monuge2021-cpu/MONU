@@ -1,0 +1,9 @@
+# Supabase
+.branches
+.temp
+.local-signing-keys.json
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local

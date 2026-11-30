@@ -7,6 +7,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils'
 import { supabaseAdmin } from './admin-client'
+import { isCustomerServiceWindowOpen, type WhatsAppPolicyClient } from '@/lib/whatsapp/policy'
 
 // ------------------------------------------------------------
 // Automation-side Meta sender.
@@ -52,6 +53,17 @@ type SendInput =
 async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: string }> {
   const db = supabaseAdmin()
 
+  // Automations use the service-role client and bypass the normal request
+  // routes, so enforce the owner's service pause here as well.
+  const { data: profile } = await db
+    .from('profiles')
+    .select('service_status')
+    .eq('user_id', input.userId)
+    .maybeSingle()
+  if (profile?.service_status !== 'active') {
+    throw new Error('WhatsApp service is disabled for this client')
+  }
+
   // Scope the contact lookup by user_id. The engine uses the
   // service-role client (bypassing RLS), and the public
   // /api/automations/engine endpoint accepts contact_id from the
@@ -70,6 +82,12 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     throw new Error('contact not found for this user')
   }
 
+  if (input.kind === 'text' && !(await isCustomerServiceWindowOpen(db as unknown as WhatsAppPolicyClient, input.conversationId))) {
+    throw new Error(
+      'Free-form automation messages require a customer message within the last 24 hours. Use an approved template instead.',
+    )
+  }
+
   const sanitized = sanitizePhoneForMeta(contact.phone)
   if (!isValidE164(sanitized)) {
     throw new Error(`contact phone invalid: ${contact.phone}`)
@@ -82,6 +100,9 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     .single()
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
+  }
+  if (config.status !== 'connected') {
+    throw new Error('WhatsApp number is inactive. Activate it from WhatsApp Numbers before sending automation messages.')
   }
 
   const accessToken = decrypt(config.access_token)

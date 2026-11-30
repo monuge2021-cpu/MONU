@@ -48,6 +48,7 @@ export function Step4ScheduleSend({
   const [showConfirm, setShowConfirm] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
 
   useEffect(() => {
     async function calculateReach() {
@@ -208,6 +209,15 @@ export function Step4ScheduleSend({
                 This action cannot be undone.
               </DialogDescription>
             </DialogHeader>
+            <label className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-100">
+              <input
+                type="checkbox"
+                checked={consentConfirmed}
+                onChange={(e) => setConsentConfirmed(e.target.checked)}
+                className="mt-0.5 size-4 accent-violet-600"
+              />
+              <span>I confirm every recipient has explicitly opted in to receive this WhatsApp message and I will honour opt-outs.</span>
+            </label>
             <DialogFooter>
               <Button
                 variant="outline"
@@ -221,7 +231,8 @@ export function Step4ScheduleSend({
                   setShowConfirm(false);
                   onSend();
                 }}
-                className="bg-violet-600 text-white hover:bg-violet-700"
+                disabled={!consentConfirmed}
+                className="bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
                 Confirm & Send

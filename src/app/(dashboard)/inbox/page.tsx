@@ -122,7 +122,10 @@ export default function InboxPage() {
       const conv = event.new;
 
       if (event.eventType === "INSERT") {
-        setConversations((prev) => [conv, ...prev]);
+        void createClient().from("conversations").select("*, contact:contacts(*)")
+          .eq("id", conv.id).maybeSingle().then(({ data }) => {
+            if (data) setConversations(prev => prev.some(c => c.id === conv.id) ? prev : [data, ...prev]);
+          });
       }
 
       if (event.eventType === "UPDATE") {
@@ -190,6 +193,7 @@ export default function InboxPage() {
       // messages array, but the fetch effect in MessageThread only re-runs
       // when conversationId changes — so messages would stay empty until
       // the user navigated away and back. Bail out early instead.
+      setConversations(prev => prev.some(c => c.id === conv.id) ? prev : [conv, ...prev]);
       if (activeConversation?.id === conv.id) return;
       setActiveConversation(conv);
       setActiveContact(conv.contact ?? null);

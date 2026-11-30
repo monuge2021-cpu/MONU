@@ -146,7 +146,7 @@ export function MessageThread({
 
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
-    if (!messages.length) return { expired: false, remaining: "" };
+    if (!messages.length) return { expired: true, remaining: "No customer messages" };
 
     // Find last customer message
     const lastCustomerMsg = [...messages]
@@ -349,8 +349,8 @@ export function MessageThread({
   }, [messages]);
 
   const handleSend = useCallback(
-    async (text: string, replyToId?: string) => {
-      if (!conversation) return;
+    async (text: string, replyToId?: string): Promise<boolean> => {
+      if (!conversation) return false;
 
       const tempId = `temp-${Date.now()}`;
 
@@ -366,7 +366,6 @@ export function MessageThread({
         reply_to_message_id: replyToId,
       };
       onNewMessage(optimisticMsg);
-      setReplyTo(null);
 
       try {
         const res = await fetch("/api/whatsapp/send", {
@@ -388,18 +387,21 @@ export function MessageThread({
           toast.error(`Failed to send: ${reason}`);
           // Mark the optimistic bubble as failed so the user sees what happened
           onUpdateMessage(tempId, { status: "failed" });
-          return;
+          return false;
         }
 
         // Success — the realtime INSERT event will replace the temp bubble
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, { status: "sent" });
+        setReplyTo((current) => current?.id === replyToId ? null : current);
+        return true;
       } catch (err) {
         console.error("Failed to send message:", err);
         const reason = err instanceof Error ? err.message : "network error";
         toast.error(`Failed to send: ${reason}`);
         onUpdateMessage(tempId, { status: "failed" });
+        return false;
       }
     },
     [conversation, onNewMessage, onUpdateMessage]
@@ -451,6 +453,7 @@ export function MessageThread({
             conversation_id: conversation.id,
             message_type: "template",
             template_name: template.name,
+            template_language: template.language || "en_US",
             template_params: params,
             content_text: renderedBody,
           }),

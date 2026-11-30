@@ -1,20 +1,20 @@
+import { timingSafeEqual } from 'node:crypto'
+import { openConversation } from '@/lib/whatsapp/open-conversation'
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
+import { runConfiguredAssistant } from '@/lib/ai/assistant'
 
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _adminClient: any = null
 function supabaseAdmin() {
   if (!_adminClient) {
-    _adminClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    )
+    _adminClient = createAdminClient()
   }
   return _adminClient
 }
@@ -46,7 +46,7 @@ interface WhatsAppWebhookEntry {
         phone_number_id: string
       }
       contacts?: Array<{
-        profile: { name: string }
+        profile?: { name?: string }
         wa_id: string
       }>
       messages?: WhatsAppMessage[]
@@ -74,6 +74,20 @@ export async function GET(request: Request) {
         { error: 'Missing verification parameters' },
         { status: 400 }
       )
+    }
+
+    // Allow app webhook setup before any business sender is onboarded.
+    // POST requests still require Meta's HMAC signature.
+    const appVerifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN
+    if (appVerifyToken) {
+      const expected = Buffer.from(appVerifyToken)
+      const received = Buffer.from(verifyToken)
+      if (expected.length === received.length && timingSafeEqual(expected, received)) {
+        return new Response(challenge, {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' },
+        })
+      }
     }
 
     // Fetch all whatsapp configs to check verify tokens
@@ -188,7 +202,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+      if (!value.messages?.length) continue
 
       const phoneNumberId = value.metadata.phone_number_id
 
@@ -206,13 +220,13 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       const decryptedAccessToken = decrypt(config.access_token)
 
-      for (let i = 0; i < value.messages.length; i++) {
-        const message = value.messages[i]
-        const contact = value.contacts[i] || value.contacts[0]
+      for (const message of value.messages) {
+        if (!message.from || !message.id) continue
+        const contact = value.contacts?.find(person => person.wa_id === message.from)
 
         await processMessage(
           message,
-          contact,
+          contact?.profile?.name ?? '',
           config.user_id,
           decryptedAccessToken
         )
@@ -436,12 +450,11 @@ async function handleReaction(
 
 async function processMessage(
   message: WhatsAppMessage,
-  contact: { profile: { name: string }; wa_id: string },
+  contactName: string,
   userId: string,
   accessToken: string
 ) {
   const senderPhone = normalizePhone(message.from)
-  const contactName = contact.profile.name
 
   // Find or create contact
   const contactOutcome = await findOrCreateContact(
@@ -590,6 +603,18 @@ async function processMessage(
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
   }
+
+  // AI replies are deliberately opt-in. The configured assistant checks its
+  // encrypted credentials, explicit third-party data-processing consent, the
+  // owner service state, and the existing 24-hour customer-service policy
+  // before a response can leave WhatsApp. It is fire-and-forget so a slow AI
+  // provider never delays Meta's webhook acknowledgement.
+  runConfiguredAssistant({
+    userId,
+    contactId: contactRecord.id,
+    conversationId: conversation.id,
+    inboundText,
+  }).catch((err) => console.error('[ai-assistant] dispatch failed:', err))
 }
 
 async function parseMessageContent(
@@ -771,32 +796,5 @@ async function findOrCreateContact(
 }
 
 async function findOrCreateConversation(userId: string, contactId: string) {
-  // Look for existing conversation
-  const { data: existing, error: findError } = await supabaseAdmin()
-    .from('conversations')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('contact_id', contactId)
-    .single()
-
-  if (!findError && existing) {
-    return existing
-  }
-
-  // Create new conversation
-  const { data: newConv, error: createError } = await supabaseAdmin()
-    .from('conversations')
-    .insert({
-      user_id: userId,
-      contact_id: contactId,
-    })
-    .select()
-    .single()
-
-  if (createError) {
-    console.error('Error creating conversation:', createError)
-    return null
-  }
-
-  return newConv
+  return openConversation(supabaseAdmin(), userId, contactId)
 }

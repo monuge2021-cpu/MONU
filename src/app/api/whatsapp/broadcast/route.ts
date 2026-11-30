@@ -13,6 +13,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit'
+import { canUseWhatsAppService } from '@/lib/service-access'
 
 interface BroadcastResult {
   phone: string
@@ -44,6 +45,7 @@ interface BroadcastResult {
  * shape is what actually fixes that.
  */
 interface NewRecipient {
+  contact_id: string
   phone: string
   params?: string[]
 }
@@ -60,6 +62,9 @@ export async function POST(request: Request) {
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    if (!(await canUseWhatsAppService(supabase, user.id))) {
+      return NextResponse.json({ error: 'Your WhatsApp service is currently disabled. Contact the platform owner.' }, { status: 403 })
+    }
 
     // Per-user broadcast budget. Note: this limits how often a user
     // can *start* a campaign, not how many messages go out inside
@@ -75,7 +80,6 @@ export async function POST(request: Request) {
       phone_numbers,
       template_name,
       template_language,
-      template_params,
     } = body
 
     // Normalize to a list of {phone, params} regardless of shape.
@@ -83,13 +87,10 @@ export async function POST(request: Request) {
     if (Array.isArray(newRecipients) && newRecipients.length > 0) {
       recipients = newRecipients
     } else if (Array.isArray(phone_numbers) && phone_numbers.length > 0) {
-      const shared: string[] = Array.isArray(template_params)
-        ? template_params
-        : []
-      recipients = phone_numbers.map((phone: string) => ({
-        phone,
-        params: shared,
-      }))
+      return NextResponse.json(
+        { error: 'Broadcast recipients must be CRM contacts with recorded WhatsApp opt-in.' },
+        { status: 400 },
+      )
     } else {
       return NextResponse.json(
         {
@@ -104,6 +105,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'template_name is required' },
         { status: 400 }
+      )
+    }
+
+    if (recipients.some((recipient) => !recipient.contact_id)) {
+      return NextResponse.json(
+        { error: 'Each broadcast recipient must include a CRM contact ID.' },
+        { status: 400 },
       )
     }
 
@@ -122,15 +130,41 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+    if (config.status !== 'connected') {
+      return NextResponse.json({ error: 'This WhatsApp number is inactive. Activate it from WhatsApp Numbers before sending a campaign.' }, { status: 409 })
+    }
 
     const accessToken = decrypt(config.access_token)
+
+    const contactIds = [...new Set(recipients.map((recipient) => recipient.contact_id))]
+    const { data: contacts, error: contactsError } = await supabase
+      .from('contacts')
+      .select('id, phone, whatsapp_opt_in_at, whatsapp_opt_out_at')
+      .eq('user_id', user.id)
+      .in('id', contactIds)
+    if (contactsError) {
+      return NextResponse.json({ error: 'Failed to validate recipient consent.' }, { status: 500 })
+    }
+    const contactsById = new Map((contacts ?? []).map((contact) => [contact.id, contact]))
 
     const results: BroadcastResult[] = []
     let sentCount = 0
     let failedCount = 0
 
     for (const recipient of recipients) {
-      const sanitized = sanitizePhoneForMeta(recipient.phone)
+      const contact = contactsById.get(recipient.contact_id)
+      if (!contact) {
+        results.push({ phone: recipient.phone, status: 'failed', error: 'Contact not found' })
+        failedCount++
+        continue
+      }
+      if (!contact.whatsapp_opt_in_at || contact.whatsapp_opt_out_at) {
+        results.push({ phone: contact.phone, status: 'failed', error: 'No recorded WhatsApp opt-in' })
+        failedCount++
+        continue
+      }
+
+      const sanitized = sanitizePhoneForMeta(contact.phone)
 
       if (!isValidE164(sanitized)) {
         results.push({

@@ -16,7 +16,7 @@ interface ReplyDraft {
 interface MessageComposerProps {
   conversationId: string;
   sessionExpired: boolean;
-  onSend: (text: string, replyToId?: string) => void;
+  onSend: (text: string, replyToId?: string) => Promise<boolean>;
   onOpenTemplates: () => void;
   replyTo?: ReplyDraft | null;
   onClearReply?: () => void;
@@ -48,9 +48,12 @@ export function MessageComposer({
 
     setSending(true);
     try {
-      onSend(trimmed, replyTo?.id);
-      setText("");
-      if (textareaRef.current) {
+      const sent = await onSend(trimmed, replyTo?.id);
+      if (!sent) return;
+
+      // Preserve any new text typed while the previous message was sending.
+      setText((current) => current === text ? "" : current);
+      if (textareaRef.current?.value === text) {
         textareaRef.current.style.height = "auto";
       }
     } finally {
@@ -90,7 +93,7 @@ export function MessageComposer({
       {sessionExpired && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
-            24-hour session expired. Use a template to re-engage.
+            Choose an approved template to start a chat. You can type a reply for 24 hours after the customer messages you.
           </p>
           <Button
             variant="ghost"
@@ -122,7 +125,7 @@ export function MessageComposer({
           onKeyDown={handleKeyDown}
           placeholder={
             sessionExpired
-              ? "Session expired - use a template"
+              ? "Choose a template to message this contact"
               : "Type a message... (Shift+Enter for new line)"
           }
           disabled={sessionExpired}

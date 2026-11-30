@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { Toaster } from "sonner";
+import { OwnerDevIndicator } from "@/components/owner-dev-indicator";
+import { ThemeProvider } from "@/components/theme/theme-provider";
+import { AppToaster } from "@/components/theme/app-toaster";
 import "./globals.css";
 
 const inter = Inter({
@@ -29,8 +31,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
-  colorScheme: "dark",
+  themeColor: "#075E54",
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({
@@ -40,19 +42,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full bg-slate-950 text-white font-sans">
-        {children}
-        <Toaster
-          theme="dark"
-          position="top-right"
-          toastOptions={{
-            style: {
-              background: "rgb(30 41 59)",
-              border: "1px solid rgb(51 65 85)",
-              color: "white",
-            },
-          }}
-        />
+      <body className="min-h-full bg-background text-foreground font-sans">
+        <ThemeProvider>
+          {children}
+          <AppToaster />
+        </ThemeProvider>
+        {process.env.NODE_ENV === "development" && <OwnerDevIndicator />}
       </body>
     </html>
   );

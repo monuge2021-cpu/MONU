@@ -16,6 +16,8 @@ export interface Contact {
   email?: string;
   company?: string;
   avatar_url?: string;
+  whatsapp_opt_in_at?: string | null;
+  whatsapp_opt_out_at?: string | null;
   created_at: string;
   updated_at: string;
 }

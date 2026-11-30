@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+const localNetworkHost = process.env.LOCAL_NETWORK_HOST;
+const supabaseProxyTarget =
+  process.env.NEXT_PUBLIC_SUPABASE_PROXY === "true"
+    ? process.env.SUPABASE_INTERNAL_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
+    : undefined;
+
 /**
  * Baseline security headers applied to every response.
  *
@@ -54,6 +60,32 @@ const SECURITY_HEADERS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  ...(localNetworkHost ? { allowedDevOrigins: [localNetworkHost] } : {}),
+  // Server Actions can receive passwords. Keep their arguments out of dev logs.
+  logging: {
+    serverFunctions: false,
+    incomingRequests: { ignore: [/\/api\/whatsapp\/webhook/] },
+  },
+
+  async rewrites() {
+    if (!supabaseProxyTarget) return [];
+
+    const upstream = supabaseProxyTarget.replace(/\/$/, "");
+    const authPaths = [
+      "health", "token", "signup", "user", "logout", "recover", "verify", "settings",
+    ];
+    return [
+      ...authPaths.map((path) => `auth/v1/${path}`),
+      "rest/v1/:path*",
+      "realtime/v1/websocket",
+      "storage/v1/object/:path*",
+      "storage/v1/render/image/:path*",
+    ].map((path) => ({
+      source: `/api/supabase/${path}`,
+      destination: `${upstream}/${path}`,
+    }));
+  },
+
   /**
    * Cache-Control policy.
    *
@@ -92,7 +124,12 @@ const nextConfig: NextConfig = {
    * matched.
    */
   async headers() {
-    return [
+    // Turbopack development sends changing module graphs to the browser.
+    // Never cache those development chunks: a cached graph can reference a
+    // module factory from a previous edit and crash with "not available".
+    const cacheHeaders =
+      process.env.NODE_ENV === "production"
+        ? [
       {
         source: "/_next/static/:path*",
         headers: [
@@ -116,6 +153,24 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+          ]
+        : [
+            {
+              source: "/:path*",
+              headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }],
+            },
+          ];
+
+    return [
+      ...cacheHeaders,
+      ...(supabaseProxyTarget
+        ? [
+            {
+              source: "/api/supabase/:path*",
+              headers: [{ key: "Cache-Control", value: "no-store" }],
+            },
+          ]
+        : []),
       {
         // Security headers on every response, including /_next/static
         // assets (nosniff matters there) and /api/* (HSTS + referrer-

@@ -335,6 +335,15 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         throw new Error('No contacts found for this audience.');
       }
 
+      const contactsWithoutConsent = contacts.filter(
+        (contact) => !contact.whatsapp_opt_in_at || contact.whatsapp_opt_out_at,
+      );
+      if (contactsWithoutConsent.length > 0) {
+        throw new Error(
+          `${contactsWithoutConsent.length} contact(s) do not have recorded WhatsApp opt-in. Record their explicit consent before sending a broadcast.`,
+        );
+      }
+
       // ── Step 2: Create broadcast row ──────────────────────────────
       setProgress(10);
       const { data: broadcast, error: broadcastError } = await supabase
@@ -430,6 +439,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         const apiRecipients = batch
           .filter((r) => r.contact?.phone)
           .map((r) => ({
+            contact_id: r.contact!.id as string,
             phone: r.contact!.phone as string,
             params: r.contact
               ? resolveVariables(

@@ -5,14 +5,14 @@ import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import {
   sanitizePhoneForMeta,
   isValidE164,
-  phoneVariants,
-  isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils'
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit'
+import { isCustomerServiceWindowOpen, type WhatsAppPolicyClient } from '@/lib/whatsapp/policy'
+import { canUseWhatsAppService } from '@/lib/service-access'
 
 export async function POST(request: Request) {
   try {
@@ -29,6 +29,9 @@ export async function POST(request: Request) {
         { status: 401 }
       )
     }
+    if (!(await canUseWhatsAppService(supabase, user.id))) {
+      return NextResponse.json({ error: 'Your WhatsApp service is currently disabled. Contact the platform owner.' }, { status: 403 })
+    }
 
     // Per-user rate limit. Bucket key is scoped to this route so
     // `/broadcast` has an independent budget.
@@ -44,6 +47,7 @@ export async function POST(request: Request) {
       content_text,
       media_url,
       template_name,
+      template_language,
       template_params,
       reply_to_message_id,
     } = body
@@ -92,6 +96,16 @@ export async function POST(request: Request) {
       )
     }
 
+    if (message_type === 'text' && !(await isCustomerServiceWindowOpen(supabase as unknown as WhatsAppPolicyClient, conversation_id))) {
+      return NextResponse.json(
+        {
+          error:
+            'Free-form messages are allowed only within 24 hours of the customer’s last message. Send an approved template instead.',
+        },
+        { status: 422 },
+      )
+    }
+
     // Sanitize and validate phone
     const sanitizedPhone = sanitizePhoneForMeta(contact.phone)
     if (!isValidE164(sanitizedPhone)) {
@@ -112,6 +126,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'WhatsApp not configured. Please set up your WhatsApp integration first.' },
         { status: 400 }
+      )
+    }
+    if (config.status !== 'connected') {
+      return NextResponse.json(
+        { error: 'This WhatsApp number is inactive. Activate it from WhatsApp Numbers before sending.' },
+        { status: 409 },
       )
     }
 
@@ -168,80 +188,30 @@ export async function POST(request: Request) {
       }
     }
 
-    // Send via Meta API — retry with phone-number variants if Meta rejects
-    // with "recipient not in allowed list" (common in sandbox / when a
-    // number was registered with/without a trunk 0). If an alternate
-    // format succeeds, we persist it back to the contact row so the
-    // next send goes through on the first attempt.
-    let waMessageId = ''
-    let workingPhone = sanitizedPhone
-
-    const attempt = async (phone: string): Promise<string> => {
-      if (message_type === 'template') {
-        const result = await sendTemplateMessage({
-          phoneNumberId: config.phone_number_id,
-          accessToken,
-          to: phone,
-          templateName: template_name,
-          params: template_params || [],
-          contextMessageId,
-        })
-        return result.messageId
-      }
-      const result = await sendTextMessage({
+    let waMessageId: string
+    try {
+      const recipient = {
         phoneNumberId: config.phone_number_id,
         accessToken,
-        to: phone,
-        text: content_text,
+        to: sanitizedPhone,
         contextMessageId,
-      })
-      return result.messageId
-    }
-
-    try {
-      const variants = phoneVariants(sanitizedPhone)
-      let lastError: unknown = null
-
-      for (const variant of variants) {
-        try {
-          waMessageId = await attempt(variant)
-          workingPhone = variant
-          lastError = null
-          break
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err)
-          // Only retry when the failure is specifically that the
-          // recipient isn't in Meta's allowed list. Any other error
-          // (bad token, invalid template, etc.) bubbles up immediately.
-          if (!isRecipientNotAllowedError(message)) {
-            throw err
-          }
-          lastError = err
-          console.warn(`[whatsapp/send] variant "${variant}" rejected by Meta, trying next…`)
-        }
       }
-
-      if (lastError) throw lastError
+      const result = message_type === 'template'
+        ? await sendTemplateMessage({
+            ...recipient,
+            templateName: template_name,
+            language: template_language || 'en_US',
+            params: template_params || [],
+          })
+        : await sendTextMessage({ ...recipient, text: content_text })
+      waMessageId = result.messageId
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown Meta API error'
-      console.error('Meta API send failed for all variants:', message)
+      console.error('Meta API send failed:', message)
       return NextResponse.json(
         { error: `Meta API error: ${message}` },
         { status: 502 }
       )
-    }
-
-    // If a non-original variant succeeded, update the contact so future
-    // sends go straight through. sanitizePhoneForMeta on workingPhone
-    // will yield workingPhone itself, so re-storing preserves it.
-    if (workingPhone !== sanitizedPhone) {
-      console.log(
-        `[whatsapp/send] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
-      )
-      await supabase
-        .from('contacts')
-        .update({ phone: workingPhone })
-        .eq('id', contact.id)
     }
 
     // Insert message into DB — field names MUST match the messages schema

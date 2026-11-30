@@ -1,5 +1,6 @@
 "use client"
 
+import { WhatsAppNumberManager } from '@/components/whatsapp/whatsapp-number-manager'
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
@@ -118,13 +119,15 @@ export default function DashboardPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div>
         <h1 className="text-2xl font-bold text-white">Dashboard</h1>
         <p className="mt-1 text-sm text-slate-400">
           Live analytics across conversations, contacts, deals, broadcasts, and automations.
         </p>
       </div>
 
+      </div>
+      <WhatsAppNumberManager />
       {/* Metric cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {metricsLoading || !metrics ? (

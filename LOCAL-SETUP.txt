@@ -1,0 +1,17 @@
+MONU LOCAL SETUP - NO DOCKER
+
+Open http://localhost:3000/login
+Your new login is saved in E:\VS\MONU\.env.native-login.txt (keep private).
+This is a fresh database. Previous Docker contacts, chats and logins were not recovered.
+Reconnect WhatsApp in Settings before sending messages.
+
+To start after a reboot:
+Open E:\VS\MONU in VS Code and press Ctrl+Shift+B.
+Choose Run MONU locally (no Docker).
+The task starts Ubuntu native Supabase, then the Next.js development server.
+Edit src and save to see changes.
+
+Backend files: Ubuntu-24.04 /home/monu/backend
+Backend data: Ubuntu-24.04 /home/monu/.supabase
+Do not unregister Ubuntu: it contains your new database.
+Previous app settings: .env.local.before-native

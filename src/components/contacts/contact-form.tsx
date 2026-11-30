@@ -40,6 +40,7 @@ export function ContactForm({
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
+  const [whatsAppOptIn, setWhatsAppOptIn] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [tags, setTags] = useState<Tag[]>([]);
@@ -52,6 +53,7 @@ export function ContactForm({
       setPhone(contact?.phone ?? '');
       setEmail(contact?.email ?? '');
       setCompany(contact?.company ?? '');
+      setWhatsAppOptIn(Boolean(contact?.whatsapp_opt_in_at) && !contact?.whatsapp_opt_out_at);
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       fetchTags();
     }
@@ -102,6 +104,8 @@ export function ContactForm({
             phone: phone.trim(),
             email: email.trim() || null,
             company: company.trim() || null,
+            whatsapp_opt_in_at: whatsAppOptIn ? (contact?.whatsapp_opt_in_at ?? new Date().toISOString()) : null,
+            whatsapp_opt_out_at: whatsAppOptIn ? null : new Date().toISOString(),
             updated_at: new Date().toISOString(),
           })
           .eq('id', contactId);
@@ -115,6 +119,7 @@ export function ContactForm({
             phone: phone.trim(),
             email: email.trim() || null,
             company: company.trim() || null,
+            whatsapp_opt_in_at: whatsAppOptIn ? new Date().toISOString() : null,
           })
           .select('id')
           .single();
@@ -179,6 +184,18 @@ export function ContactForm({
               className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
             />
           </div>
+
+          <label className="flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-800/50 p-3 text-sm text-slate-300">
+            <input
+              type="checkbox"
+              checked={whatsAppOptIn}
+              onChange={(e) => setWhatsAppOptIn(e.target.checked)}
+              className="mt-0.5 size-4 accent-violet-600"
+            />
+            <span>
+              This person has explicitly agreed to receive messages from this business on WhatsApp. Keep proof of consent outside this CRM.
+            </span>
+          </label>
 
           <div className="space-y-2">
             <Label htmlFor="cf-phone" className="text-slate-300">

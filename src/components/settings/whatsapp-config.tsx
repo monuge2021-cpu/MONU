@@ -1,5 +1,6 @@
 'use client';
 
+import { WhatsAppConnect } from '@/components/whatsapp/whatsapp-connect'
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
@@ -34,6 +35,21 @@ const MASKED_TOKEN = '••••••••••••••••';
 type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
 
+function needsPublicWebhookUrl(value: string): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    const privateHost =
+      url.hostname === 'localhost' ||
+      url.hostname === '[::1]' ||
+      url.hostname.endsWith('.local') ||
+      /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname);
+    return url.protocol !== 'https:' || privateHost;
+  } catch {
+    return true;
+  }
+}
+
 export function WhatsAppConfig() {
   const supabase = createClient();
   const { user, loading: authLoading } = useAuth();
@@ -55,9 +71,11 @@ export function WhatsAppConfig() {
   const [tokenEdited, setTokenEdited] = useState(false);
 
   const webhookUrl =
-    typeof window !== 'undefined'
+    process.env.NEXT_PUBLIC_WEBHOOK_URL?.trim() ||
+    (typeof window !== 'undefined'
       ? `${window.location.origin}/api/whatsapp/webhook`
-      : '';
+      : '');
+  const callbackNeedsPublicUrl = needsPublicWebhookUrl(webhookUrl);
 
   const fetchConfig = useCallback(async (userId: string) => {
     setLoading(true);
@@ -150,19 +168,11 @@ export function WhatsAppConfig() {
       const payload: Record<string, unknown> = {
         phone_number_id: phoneNumberId.trim(),
         waba_id: wabaId.trim() || null,
-        verify_token: verifyToken.trim() || null,
       };
 
+      if (verifyToken.trim()) payload.verify_token = verifyToken.trim();
       if (tokenEdited && accessToken !== MASKED_TOKEN && accessToken.trim()) {
         payload.access_token = accessToken.trim();
-      } else if (config) {
-        // Existing config — reuse stored encrypted token by decrypting on the
-        // server. But our POST handler requires an access_token to verify
-        // with Meta. If the user didn't change the token, we need to signal
-        // that. Simplest: require token re-entry if they're updating.
-        toast.error('Please re-enter the Access Token to save changes');
-        setSaving(false);
-        return;
       }
 
       const res = await fetch('/api/whatsapp/config', {
@@ -185,7 +195,11 @@ export function WhatsAppConfig() {
           : 'Configuration saved successfully'
       );
 
-      if (user) await fetchConfig(user.id);
+      if (user) {
+        await fetchConfig(user.id);
+        // Keep a newly entered token available to copy into Meta after saving.
+        setVerifyToken(verifyToken.trim());
+      }
     } catch (err) {
       console.error('Save error:', err);
       toast.error('Failed to save configuration');
@@ -257,9 +271,34 @@ export function WhatsAppConfig() {
     }
   }
 
-  function handleCopyWebhookUrl() {
-    navigator.clipboard.writeText(webhookUrl);
-    toast.success('Webhook URL copied to clipboard');
+  function handleGenerateVerifyToken() {
+    const randomBytes = new Uint8Array(32);
+    window.crypto.getRandomValues(randomBytes);
+    setVerifyToken(Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join(''));
+  }
+
+  async function handleCopy(value: string, label: string) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        // Local HTTP workspaces do not have the secure-context clipboard API.
+        const textarea = document.createElement('textarea');
+        textarea.value = value;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.append(textarea);
+        textarea.select();
+        try {
+          if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+        } finally {
+          textarea.remove();
+        }
+      }
+      toast.success(`${label} copied to clipboard`);
+    } catch {
+      toast.error('Copy is unavailable. Select the value and copy it manually.');
+    }
   }
 
   if (loading) {
@@ -276,6 +315,7 @@ export function WhatsAppConfig() {
     <div className="grid gap-6 lg:grid-cols-[1fr_380px] mt-4">
       {/* Main config form */}
       <div className="space-y-6">
+        <WhatsAppConnect />
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
           <Alert className="bg-amber-950/40 border-amber-600/40">
@@ -325,14 +365,14 @@ export function WhatsAppConfig() {
           </div>
           <AlertDescription className="text-slate-400">
             {connectionStatus === 'connected'
-              ? 'Your WhatsApp Business API is connected and ready to send/receive messages.'
+              ? 'Meta accepted these credentials. Incoming messages and delivery updates use the webhook configured below.'
               : statusMessage ||
                 'Configure your Meta API credentials below to connect your WhatsApp Business account.'}
           </AlertDescription>
         </Alert>
 
         {/* API Credentials */}
-        <Card className="bg-slate-900 border-slate-700 ring-0 ring-transparent">
+        <Card id="manual-token-connect" className="bg-slate-900 border-slate-700 ring-0 ring-transparent">
           <CardHeader>
             <CardTitle className="text-white">API Credentials</CardTitle>
             <CardDescription className="text-slate-400">
@@ -389,22 +429,42 @@ export function WhatsAppConfig() {
               </div>
               {config && !tokenEdited && (
                 <p className="text-xs text-slate-500">
-                  Token is hidden for security. Re-enter it to update configuration.
+                  Your saved Access Token is retained unless you enter a replacement.
                 </p>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-slate-300">Webhook Verify Token</Label>
+              <Label htmlFor="webhook-verify-token" className="text-slate-300">Webhook Verify Token</Label>
               <Input
-                placeholder="Create a custom verify token"
+                id="webhook-verify-token"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={config?.verify_token ? 'Saved token configured' : 'Create a custom verify token'}
                 value={verifyToken}
                 onChange={(e) => setVerifyToken(e.target.value)}
                 className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
               />
               <p className="text-xs text-slate-500">
-                A custom string you create. Must match the token you set in Meta webhook settings.
+                {config?.verify_token
+                  ? 'A verify token is saved. Leave this field blank to keep it, or save a replacement and use it in Meta.'
+                  : 'Generate a token, save it, then paste the same value into Meta’s Verify token field.'}
               </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={handleGenerateVerifyToken}>
+                  Generate token
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!verifyToken.trim()}
+                  onClick={() => handleCopy(verifyToken.trim(), 'Verify token')}
+                >
+                  <Copy className="size-3.5" />
+                  Copy token
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -429,12 +489,18 @@ export function WhatsAppConfig() {
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={handleCopyWebhookUrl}
+                  aria-label="Copy webhook callback URL"
+                  onClick={() => handleCopy(webhookUrl, 'Webhook URL')}
                   className="shrink-0 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800"
                 >
                   <Copy className="size-4" />
                 </Button>
               </div>
+              {callbackNeedsPublicUrl && (
+                <p role="status" className="text-sm leading-6 text-amber-700 dark:text-amber-300">
+                  Meta needs a public HTTPS callback URL to deliver messages. Configure your public webhook address before verifying it in Meta.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>

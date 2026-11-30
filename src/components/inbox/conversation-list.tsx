@@ -13,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
+import { NewChat } from "./new-chat";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface ConversationListProps {
@@ -149,6 +149,7 @@ export function ConversationList({
           />
         </div>
 
+        <div className="flex items-center justify-between gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger className="inline-flex items-center justify-center h-7 gap-1 px-2 text-xs text-slate-400 hover:text-white rounded-md hover:bg-slate-800">
               {activeFilter?.label ?? "All"}
@@ -174,6 +175,8 @@ export function ConversationList({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+          <NewChat onSelect={conv => { setSearch(""); setFilter("all"); onSelect(conv); }} />
+        </div>
       </div>
 
       {/* Conversation Items */}

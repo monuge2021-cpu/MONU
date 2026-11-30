@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Open MONU in Chrome",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "start \"\" http://localhost:3000",
+      "preLaunchTask": "Start MONU — full local system"
+    }
+  ]
+}

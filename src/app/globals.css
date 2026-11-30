@@ -49,48 +49,147 @@
 }
 
 :root {
-  --background: oklch(0.13 0.01 260);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.18 0.01 260);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.18 0.01 260);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.526 0.247 293);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.22 0.01 260);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.22 0.01 260);
-  --muted-foreground: oklch(0.65 0.01 260);
-  --accent: oklch(0.22 0.01 260);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.28 0.01 260);
-  --input: oklch(0.28 0.01 260);
-  --ring: oklch(0.526 0.247 293);
-  --chart-1: oklch(0.526 0.247 293);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.16 0.01 260);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.526 0.247 293);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.22 0.01 260);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.28 0.01 260);
-  --sidebar-ring: oklch(0.526 0.247 293);
+  /* Emerald + Slate design tokens. */
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #075e54;
+  --primary-foreground: #ffffff;
+  --secondary: #10b981;
+  --secondary-foreground: #ffffff;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #ecfdf5;
+  --accent-foreground: #075e54;
+  --destructive: #dc2626;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #10b981;
+  --chart-1: #10b981;
+  --chart-2: #075e54;
+  --chart-3: #14b8a6;
+  --chart-4: #f59e0b;
+  --chart-5: #64748b;
+  --radius: 0.875rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #075e54;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ecfdf5;
+  --sidebar-accent-foreground: #075e54;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #10b981;
+  --app-surface: #ffffff;
+  --app-surface-hover: #f1f5f9;
+  --app-text: #0f172a;
+  --app-text-muted: #64748b;
+  --app-border: #e2e8f0;
+  --app-primary: #075e54;
+  --app-primary-strong: #064e46;
+  --app-primary-soft: #e6f7f3;
+}
+
+html.dark {
+  --background: #0f172a;
+  --foreground: #f8fafc;
+  --card: #1e293b;
+  --card-foreground: #f8fafc;
+  --popover: #1e293b;
+  --popover-foreground: #f8fafc;
+  --primary: #10b981;
+  --primary-foreground: #052e2b;
+  --secondary: #34d399;
+  --secondary-foreground: #052e2b;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #263548;
+  --accent-foreground: #f8fafc;
+  --destructive: #f87171;
+  --border: #334155;
+  --input: #334155;
+  --ring: #34d399;
+  --chart-1: #34d399;
+  --chart-2: #10b981;
+  --chart-3: #2dd4bf;
+  --chart-4: #fbbf24;
+  --chart-5: #94a3b8;
+  --sidebar: #111827;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #10b981;
+  --sidebar-primary-foreground: #052e2b;
+  --sidebar-accent: #1e293b;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #334155;
+  --sidebar-ring: #34d399;
+  --app-surface: #1e293b;
+  --app-surface-hover: #273549;
+  --app-text: #f8fafc;
+  --app-text-muted: #94a3b8;
+  --app-border: #334155;
+  --app-primary: #10b981;
+  --app-primary-strong: #34d399;
+  --app-primary-soft: #143b38;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    color-scheme: light;
+    background: var(--background);
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground;
+    min-height: 100%;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+  button, a, input, textarea, select {
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   }
 }
+
+/* Reusable shell primitives used by both the customer and owner dashboards. */
+@layer components {
+  .app-card { background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 0.875rem; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
+  .app-sidebar { background: var(--sidebar); border-color: var(--sidebar-border); color: var(--sidebar-foreground); }
+  .app-header { background: color-mix(in srgb, var(--background) 92%, transparent); border-color: var(--app-border); backdrop-filter: blur(16px); }
+  .app-nav-link { color: var(--app-text-muted); }
+  .app-nav-link:hover { background: var(--app-surface-hover); color: var(--app-text); }
+  .app-nav-link-active { background: var(--app-primary-soft); color: var(--app-primary); }
+}
+
+/* Compatibility palette: legacy pages keep their working markup while
+   automatically inheriting the unified Emerald + Slate product theme. */
+html:not(.dark) .bg-slate-950 { background-color: #f8fafc !important; }
+html:not(.dark) .bg-slate-900, html:not(.dark) .bg-slate-900\/90, html:not(.dark) .bg-slate-900\/95 { background-color: #ffffff !important; }
+html:not(.dark) .bg-slate-800, html:not(.dark) .bg-slate-800\/50, html:not(.dark) .bg-slate-800\/60, html:not(.dark) .bg-slate-800\/70, html:not(.dark) .bg-slate-800\/80 { background-color: #f1f5f9 !important; }
+html:not(.dark) .bg-slate-700, html:not(.dark) .bg-slate-700\/40, html:not(.dark) .bg-slate-700\/50 { background-color: #e2e8f0 !important; }
+html:not(.dark) .border-slate-700, html:not(.dark) .border-slate-800, html:not(.dark) .divide-slate-800 { border-color: #e2e8f0 !important; }
+html:not(.dark) .text-white, html:not(.dark) .text-slate-100, html:not(.dark) .text-slate-200, html:not(.dark) .text-slate-300 { color: #0f172a !important; }
+html:not(.dark) .text-slate-400, html:not(.dark) .text-slate-500 { color: #64748b !important; }
+html:not(.dark) .text-slate-600 { color: #475569 !important; }
+
+html.dark .bg-slate-950 { background-color: #0f172a !important; }
+html.dark .bg-slate-900, html.dark .bg-slate-900\/90, html.dark .bg-slate-900\/95 { background-color: #1e293b !important; }
+html.dark .bg-slate-800, html.dark .bg-slate-800\/50, html.dark .bg-slate-800\/60, html.dark .bg-slate-800\/70, html.dark .bg-slate-800\/80 { background-color: #273549 !important; }
+html.dark .bg-slate-700, html.dark .bg-slate-700\/40, html.dark .bg-slate-700\/50 { background-color: #334155 !important; }
+html.dark .border-slate-700, html.dark .border-slate-800, html.dark .divide-slate-800 { border-color: #334155 !important; }
+html.dark .text-white, html.dark .text-slate-100, html.dark .text-slate-200, html.dark .text-slate-300 { color: #f8fafc !important; }
+html.dark .text-slate-400, html.dark .text-slate-500 { color: #94a3b8 !important; }
+
+.bg-violet-500, .bg-violet-600 { background-color: var(--app-primary) !important; }
+.bg-violet-500\/10, .bg-violet-500\/15, .bg-violet-500\/20, .bg-violet-600\/20 { background-color: var(--app-primary-soft) !important; }
+.text-violet-300, .text-violet-400, .text-violet-500 { color: var(--app-primary) !important; }
+.border-violet-500\/30, .border-violet-500\/40, .border-violet-500\/60, .border-violet-600\/30 { border-color: color-mix(in srgb, var(--app-primary) 40%, transparent) !important; }
+.hover\:bg-violet-500:hover, .hover\:bg-violet-600:hover, .hover\:bg-violet-700:hover { background-color: var(--app-primary-strong) !important; }
+.hover\:text-violet-300:hover, .hover\:text-violet-400:hover { color: var(--app-primary-strong) !important; }
+.focus\:border-violet-500\/50:focus { border-color: var(--app-primary) !important; }
+.accent-violet-600 { accent-color: var(--app-primary); }
